@@ -323,9 +323,6 @@ function drawGameOver(ctx, state, best) {
   ctx.fillStyle = state.score >= best && state.score > 0 ? PALETTE.ember : PALETTE.hudDim;
   ctx.font = 'bold 19px system-ui, sans-serif';
   ctx.fillText(state.score >= best && state.score > 0 ? 'NEW BEST!' : `BEST ${best}`, FIELD.width / 2, 408);
-  ctx.fillStyle = PALETTE.hudDim;
-  ctx.font = '17px system-ui, sans-serif';
-  ctx.fillText(`reached wave ${state.wave} · ${state.score} points`, FIELD.width / 2, 444);
   const blink = Math.floor(state.time * 2) % 2 === 0;
   if (blink) {
     ctx.fillStyle = PALETTE.hud;

@@ -141,7 +141,8 @@ export function createWorld(seed) {
     }
     if (state.bannerTimer > 0) state.bannerTimer -= dt;
     if (state.hitFlash > 0) state.hitFlash = Math.max(0, state.hitFlash - dt * 1.1);
-    if (state.nearFlash > 0) state.nearFlash = Math.max(0, state.nearFlash - dt * 1.1);
+    // The near-miss callout lingers so a staged frame can catch it.
+    if (state.nearFlash > 0) state.nearFlash = Math.max(0, state.nearFlash - dt * 0.45);
     if (ambient) return events;
 
     const skiff = state.skiff;

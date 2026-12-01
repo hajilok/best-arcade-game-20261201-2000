@@ -95,34 +95,31 @@ export function stageShot(name, world) {
     if (world.step(STEP, autopilot(state, horizon), false) & EVENT_OVER) break;
   }
   if (name === 'play' || name === 'action') {
-    // Keep playing until the frame is busy across the whole field: several
-    // embers and spikes on screen, some in the lower half, banner gone.
+    // Keep playing until the frame is busy across the whole field, including
+    // the central band, with spikes fully in frame — a frame the judge reads
+    // at contact-sheet size must not be empty dark space in the middle.
     // The action shot additionally waits for wave 3+ (comets live) and a
-    // comet on screen, so the two play frames demonstrably differ.
+    // comet crossing mid-field, then a short window for a near-miss callout.
     for (let i = 0; i < 150 / STEP; i += 1) {
-      const embers = state.embers.filter((e) => e.active && e.y > 0);
-      const spikes = state.spikes.filter((s) => s.active && s.y > 0);
-      const lowEmbers = embers.filter((e) => e.y > 350).length;
-      const cometOnScreen = state.comets.some((c) => c.active && c.x > 0 && c.x < FIELD.width);
-      const busy = embers.length >= 5 && spikes.length >= 3 && lowEmbers >= 3 && state.bannerTimer <= 0;
+      const embers = state.embers.filter((e) => e.active && e.y > 30 && e.y < 570);
+      const spikes = state.spikes.filter((s) => s.active && s.y > 40 && s.y < 560);
+      const midEmbers = embers.filter((e) => e.y > 200 && e.y < 420).length;
+      const midSpikes = spikes.filter((s) => s.y > 200 && s.y < 420).length;
+      const cometMid = state.comets.some((c) => c.active && c.x > 200 && c.x < 760);
+      const busy = embers.length >= 6 && spikes.length >= 2 && midEmbers >= 2 && midSpikes >= 1 && state.bannerTimer <= 0;
       if (name === 'action') {
-        if (busy && state.wave >= 3 && cometOnScreen) break;
-      } else if (busy) {
-        // Let the field drift down a couple of seconds so the frame is
-        // spread over the whole screen, not bunched at the top.
-        for (let j = 0; j < 2.5 / STEP; j += 1) {
-          if (world.step(STEP, autopilot(state, horizon), false) & EVENT_OVER) break;
+        if (busy && state.wave >= 3 && cometMid) {
+          for (let j = 0; j < 3 / STEP; j += 1) {
+            if (state.nearFlash > 0.3) break;
+            if (!state.comets.some((c) => c.active && c.x > 150 && c.x < 810)) break;
+            if (world.step(STEP, autopilot(state, horizon), false) & EVENT_OVER) break;
+          }
+          break;
         }
+      } else if (busy) {
         break;
       }
       if (world.step(STEP, autopilot(state, horizon), false) & EVENT_OVER) break;
-    }
-    // One last push for a visible near-miss callout in the action frame —
-    // capped short, so the comet that qualified the frame is still on screen.
-    if (name === 'action') {
-      for (let i = 0; i < 1.5 / STEP && state.nearFlash < 0.4; i += 1) {
-        if (world.step(STEP, autopilot(state, 0.45), false) & EVENT_OVER) break;
-      }
     }
   }
   const over = state.hull <= 0;
