@@ -106,8 +106,14 @@ export function stageShot(name, world) {
       const midSpikes = spikes.filter((s) => s.y > 200 && s.y < 420).length;
       const lowEmbers = embers.filter((e) => e.y > 380 && e.y < 560).length;
       const lowSpikes = spikes.filter((s) => s.y > 380 && s.y < 560).length;
-      const cometMid = state.comets.some((c) => c.active && c.x > 200 && c.x < 760);
-      const busy = embers.length >= 6 && spikes.length >= 2 && midEmbers >= 2 && midSpikes >= 1 && lowEmbers >= 2 && lowSpikes >= 1 && state.bannerTimer <= 0;
+      const cometMid = state.comets.some((c) => c.active && c.x > 220 && c.x < 740);
+      // Composition, not just counts: every third of the field carries
+      // entities and the skiff sits in the central band, so the cover
+      // frame is balanced instead of clustered at the edges.
+      const all = [...embers, ...spikes];
+      const thirds = [0, 1, 2].map((t) => all.filter((e) => e.x >= t * 320 && e.x < (t + 1) * 320).length);
+      const centred = state.skiff.x > 170 && state.skiff.x < 790 && state.skiff.y > 150 && state.skiff.y < 555;
+      const busy = embers.length >= 7 && spikes.length >= 3 && midEmbers >= 2 && midSpikes >= 1 && lowEmbers >= 1 && lowSpikes >= 1 && thirds.every((n) => n >= 2) && centred && state.bannerTimer <= 0;
       if (name === 'action') {
         if (busy && state.wave >= 3 && cometMid) {
           // A short window for a near-miss callout while the comet is still

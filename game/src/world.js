@@ -49,11 +49,11 @@ export function createWorld(seed) {
       cometTimer: 0,
       over: false,
     };
-    for (let i = 0; i < 90; i += 1) {
+    for (let i = 0; i < 180; i += 1) {
       world.state.stars.push({
         x: world.rng() * FIELD.width,
         y: world.rng() * FIELD.height,
-        size: 0.6 + world.rng() * 1.8,
+        size: 0.8 + world.rng() * 2.2,
         speed: 12 + world.rng() * 30,
         twinkle: world.rng() * Math.PI * 2,
       });

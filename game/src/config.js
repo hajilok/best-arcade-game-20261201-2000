@@ -52,18 +52,18 @@ export const COMBO = {
 // Waves: how many embers a wave drops, how the field thickens, how fast it all falls.
 export function wavePlan(wave) {
   return {
-    embers: 10 + wave * 4,
-    spikes: Math.min(3 + wave, 12),
+    embers: 13 + wave * 5,
+    spikes: Math.min(4 + wave, 13),
     comets: wave >= 3 ? Math.min(wave - 2, 6) : 0,
     fallScale: 1 + (wave - 1) * 0.08,
-    spawnGap: Math.max(0.55 - wave * 0.03, 0.28),
+    spawnGap: Math.max(0.5 - wave * 0.03, 0.26),
   };
 }
 
 // Colours: high-contrast ember orange on deep void blue; spikes read as danger purple.
 export const PALETTE = {
-  bgTop: '#0a0620',
-  bgBottom: '#160a2e',
+  bgTop: '#1b0f4a',
+  bgBottom: '#2b0a3a',
   star: '#cfd6ff',
   ember: '#ffb347',
   emberCore: '#fff3c4',
@@ -73,6 +73,6 @@ export const PALETTE = {
   skiff: '#ffe9a8',
   skiffTrim: '#ff7a1a',
   hud: '#ffffff',
-  hudDim: '#9aa3c7',
+  hudDim: '#c6cdf2',
   danger: '#ff4d6d',
 };
