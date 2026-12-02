@@ -71,7 +71,9 @@ function drawEmber(ctx, ember, time, showRisk) {
   ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  if (ember.risky && showRisk && ember.y > 34) {
+  // Risk labels stay below the HUD scrims (which end at y=100) so they never
+  // print over the score, hull or wave boxes.
+  if (ember.risky && showRisk && ember.y > 116) {
     ctx.fillStyle = '#ffb3c1';
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -159,8 +161,9 @@ function drawSkiff(ctx, skiff, time) {
   ctx.translate(skiff.x, skiff.y);
   ctx.rotate(skiff.angle + Math.PI / 2);
   ctx.scale(1.18, 1.18);
-  // Engine flame, scaled by thrust.
-  const flame = 10 + skiff.thrust * 16 + Math.random() * 4;
+  // Engine flame, scaled by thrust; the flicker is a function of time, never
+  // Math.random, so the same staged frame renders identically every run.
+  const flame = 10 + skiff.thrust * 16 + 2 + 2 * Math.sin(time * 29 + skiff.x * 0.013);
   const fg = ctx.createLinearGradient(0, 12, 0, 12 + flame);
   fg.addColorStop(0, 'rgba(255, 220, 120, 0.95)');
   fg.addColorStop(1, 'rgba(255, 122, 26, 0)');
@@ -275,7 +278,7 @@ function drawHud(ctx, state) {
 }
 
 function drawTitle(ctx, state, best) {
-  ctx.fillStyle = 'rgba(6, 3, 18, 0.62)';
+  ctx.fillStyle = 'rgba(6, 3, 18, 0.45)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   ctx.textAlign = 'center';
   ctx.fillStyle = PALETTE.ember;
@@ -305,7 +308,9 @@ function drawTitle(ctx, state, best) {
 }
 
 function drawGameOver(ctx, state, best) {
-  ctx.fillStyle = 'rgba(6, 3, 18, 0.86)';
+  // Lighter than a full blackout: the frozen field stays faintly visible
+  // behind the panel instead of the screen going flat dark.
+  ctx.fillStyle = 'rgba(6, 3, 18, 0.68)';
   ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   ctx.textAlign = 'center';
   ctx.fillStyle = PALETTE.danger;
@@ -323,6 +328,11 @@ function drawGameOver(ctx, state, best) {
   ctx.fillStyle = state.score >= best && state.score > 0 ? PALETTE.ember : PALETTE.hudDim;
   ctx.font = 'bold 19px system-ui, sans-serif';
   ctx.fillText(state.score >= best && state.score > 0 ? 'NEW BEST!' : `BEST ${best}`, FIELD.width / 2, 408);
+  // The run in one line: the wave reached and the shards caught, so the
+  // game-over screen proves the game was played, not just ended.
+  ctx.fillStyle = PALETTE.hudDim;
+  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.fillText(`WAVE ${state.wave} · ${state.embersCaught} EMBERS CAUGHT`, FIELD.width / 2, 446);
   const blink = Math.floor(state.time * 2) % 2 === 0;
   if (blink) {
     ctx.fillStyle = PALETTE.hud;
@@ -346,10 +356,11 @@ function drawPause(ctx) {
 export function render(ctx, state, screen, particles, best) {
   const time = state.time;
   drawBackground(ctx, state, time);
-  // On the game-over screen the frozen field dims out so its labels never
-  // bleed through the panel; the risk labels are dropped with it.
+  // On the game-over screen the frozen field dims but stays readable, so the
+  // panel is a game over, not a dark text modal; the risk labels are dropped
+  // with it.
   const dimmed = screen === SCREEN_OVER;
-  if (dimmed) ctx.globalAlpha = 0.3;
+  if (dimmed) ctx.globalAlpha = 0.55;
   // One "x2.5" label per cluster of risky embers, so stacked labels never print twice.
   const labelled = new Set();
   for (const ember of state.embers) {

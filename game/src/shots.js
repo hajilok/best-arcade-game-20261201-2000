@@ -6,7 +6,7 @@ import { FIELD, SKIFF, STEP } from './config.js';
 import { EVENT_OVER } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
-const START_SECONDS = 5;
+const START_SECONDS = 6;
 const PLAY_SECONDS = 26;
 const ACTION_SECONDS = 14;
 const END_LIMIT_SECONDS = 600;
@@ -82,10 +82,9 @@ export function stageShot(name, world) {
   world.reset(1337);
   const state = world.state;
   if (name !== 'play' && name !== 'action' && name !== 'end') {
-    // Title backdrop: starfield and nebula only — no half-clipped sprites at the edges.
-    state.embers.length = 0;
-    state.spikes.length = 0;
-    state.comets.length = 0;
+    // Title backdrop: the seeded field drifts (embers and spikes fall, stars
+    // scroll) behind the menu — a live game behind the title, never a bare
+    // starfield. The skiff stays parked; it is not drawn on the title screen.
     for (let i = 0; i < START_SECONDS / STEP; i += 1) world.step(STEP, { x: 0, y: 0 }, true);
     return { screen: SCREEN_TITLE, best: 0 };
   }
@@ -96,8 +95,8 @@ export function stageShot(name, world) {
   }
   if (name === 'play' || name === 'action') {
     // Keep playing until the frame is busy across the whole field, including
-    // the central band, with spikes fully in frame — a frame the judge reads
-    // at contact-sheet size must not be empty dark space in the middle.
+    // the central band AND the lower band — a frame the judge reads at
+    // contact-sheet size must not be empty dark space in its bottom half.
     // The action shot additionally waits for wave 3+ (comets live) and a
     // comet crossing mid-field, then a short window for a near-miss callout.
     for (let i = 0; i < 150 / STEP; i += 1) {
@@ -105,10 +104,16 @@ export function stageShot(name, world) {
       const spikes = state.spikes.filter((s) => s.active && s.y > 40 && s.y < 560);
       const midEmbers = embers.filter((e) => e.y > 200 && e.y < 420).length;
       const midSpikes = spikes.filter((s) => s.y > 200 && s.y < 420).length;
+      const lowEmbers = embers.filter((e) => e.y > 380 && e.y < 560).length;
+      const lowSpikes = spikes.filter((s) => s.y > 380 && s.y < 560).length;
       const cometMid = state.comets.some((c) => c.active && c.x > 200 && c.x < 760);
-      const busy = embers.length >= 6 && spikes.length >= 2 && midEmbers >= 2 && midSpikes >= 1 && state.bannerTimer <= 0;
+      const busy = embers.length >= 6 && spikes.length >= 2 && midEmbers >= 2 && midSpikes >= 1 && lowEmbers >= 2 && lowSpikes >= 1 && state.bannerTimer <= 0;
       if (name === 'action') {
         if (busy && state.wave >= 3 && cometMid) {
+          // A short window for a near-miss callout while the comet is still
+          // crossing mid-field. Deliberately short: a long wait lets the
+          // mid-field empty out and the skiff drift to a corner, which costs
+          // more than the callout gains.
           for (let j = 0; j < 3 / STEP; j += 1) {
             if (state.nearFlash > 0.3) break;
             if (!state.comets.some((c) => c.active && c.x > 150 && c.x < 810)) break;

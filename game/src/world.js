@@ -43,6 +43,7 @@ export function createWorld(seed) {
       lastKiller: '',
       hitFlash: 0,
       nearFlash: 0,
+      embersCaught: 0,
       waveEmbersLeft: 0,
       spawnTimer: 0,
       cometTimer: 0,
@@ -143,7 +144,37 @@ export function createWorld(seed) {
     if (state.hitFlash > 0) state.hitFlash = Math.max(0, state.hitFlash - dt * 1.1);
     // The near-miss callout lingers so a staged frame can catch it.
     if (state.nearFlash > 0) state.nearFlash = Math.max(0, state.nearFlash - dt * 0.45);
-    if (ambient) return events;
+    // Ambient drift for the title screen: embers and spikes fall, comets
+    // cross, the skiff never moves and nothing scores or dies — the menu
+    // sits over a living field instead of an empty backdrop.
+    if (ambient) {
+      for (const ember of state.embers) {
+        if (!ember.active) continue;
+        ember.phase += dt * 2;
+        ember.y += ember.speed * dt;
+        ember.x += Math.sin(ember.phase) * ember.wobble * dt;
+        if (ember.y > FIELD.height + 24) {
+          ember.y = -20;
+          ember.x = 30 + world.rng() * (FIELD.width - 60);
+        }
+      }
+      for (const spike of state.spikes) {
+        if (!spike.active) continue;
+        spike.y += spike.speed * dt;
+        spike.rot += spike.rotSpeed * dt;
+        if (spike.y > FIELD.height + 40) {
+          spike.y = -30;
+          spike.x = 30 + world.rng() * (FIELD.width - 60);
+        }
+      }
+      for (const comet of state.comets) {
+        if (!comet.active) continue;
+        comet.x += comet.vx * dt;
+        if (comet.x < -40) comet.x = FIELD.width + 40;
+        if (comet.x > FIELD.width + 40) comet.x = -40;
+      }
+      return events;
+    }
 
     const skiff = state.skiff;
     if (skiff.invuln > 0) skiff.invuln -= dt;
@@ -215,6 +246,7 @@ export function createWorld(seed) {
       if (ember.y > FIELD.height + 24) { ember.active = false; continue; }
       if (dist(skiff.x, skiff.y, ember.x, ember.y) < SKIFF.radius + EMBER.radius) {
         ember.active = false;
+        state.embersCaught += 1;
         const value = Math.round((ember.risky ? EMBER.riskValue : EMBER.value) * state.combo);
         state.score += value;
         state.combo = Math.min(COMBO.max, state.combo + COMBO.step);
