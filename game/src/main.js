@@ -2,7 +2,7 @@
 // The game is a static page: index.html loads only this module and its siblings
 // under game/, nothing over the network, no library.
 import { FIELD, STEP, PALETTE } from './config.js';
-import { createWorld, EVENT_PICKUP, EVENT_RISKY, EVENT_HIT, EVENT_WAVE, EVENT_OVER, EVENT_NEAR_MISS } from './world.js';
+import { createWorld, EVENT_PICKUP, EVENT_RISKY, EVENT_HIT, EVENT_WAVE, EVENT_OVER, EVENT_NEAR_MISS, EVENT_SHOOT, EVENT_EXPLODE, EVENT_POWERUP, EVENT_BOSS_DOWN, EVENT_SHIELD } from './world.js';
 import { render, SCREEN_TITLE, SCREEN_PLAY, SCREEN_OVER, SCREEN_PAUSE } from './render.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -20,6 +20,10 @@ window.__emberState = () => ({
   hull: world.state.hull,
   wave: world.state.wave,
   combo: world.state.combo,
+  shield: world.state.shield,
+  magnet: world.state.magnetTimer,
+  bossHp: world.state.boss ? world.state.boss.hp : null,
+  spikesShot: world.state.spikesShot,
 });
 
 const params = new URLSearchParams(window.location.search);
@@ -112,8 +116,8 @@ function tick() {
   }
 
   // Live steering: keys, or the pointer when held.
-  let steer = { x: input.steerX, y: input.steerY };
-  if (input.steerToPointer) steer = { tx: input.targetX, ty: input.targetY };
+  let steer = { x: input.steerX, y: input.steerY, fire: input.fireHeld };
+  if (input.steerToPointer) steer = { tx: input.targetX, ty: input.targetY, fire: input.fireHeld };
   const events = world.step(STEP, steer, false);
   particles.step(STEP);
 
@@ -144,6 +148,31 @@ function tick() {
     particles.addShake(12);
     particles.floatText(h.x, h.y - 34, 'HULL DOWN!', '#ff4d6d', true);
   }
+  if (events & EVENT_SHOOT) audio.shoot();
+  if (events & EVENT_EXPLODE) {
+    const e = state.lastExplode;
+    audio.explode();
+    particles.burst(e.x, e.y, '#b14bff', 22, 280);
+    particles.burst(e.x, e.y, '#ffb347', 14, 200);
+    particles.floatText(e.x, e.y - 26, `+${e.value}`, '#7ef0ff', false);
+  }
+  if (events & EVENT_POWERUP) {
+    const u = state.lastPowerup;
+    audio.powerup();
+    particles.burst(u.x, u.y, u.kind === 'shield' ? '#35e0ff' : '#ffb347', 18, 180);
+    particles.floatText(u.x, u.y - 30, u.kind === 'shield' ? 'SHIELD UP!' : 'MAGNET!', u.kind === 'shield' ? '#35e0ff' : '#ffb347', true);
+  }
+  if (events & EVENT_SHIELD) {
+    audio.powerup();
+    particles.burst(state.lastHit.x, state.lastHit.y, '#35e0ff', 26, 240);
+    particles.addShake(6);
+    particles.floatText(state.lastHit.x, state.lastHit.y - 38, 'SHIELD BLOCK!', '#35e0ff', true);
+  }
+  if (events & EVENT_BOSS_DOWN) {
+    audio.bossDown();
+    particles.addShake(16);
+    particles.floatText(FIELD.width / 2, 250, 'LEVIATHAN DOWN!', '#ffe9a8', true);
+  }
   if (events & EVENT_WAVE) {
     const w = state.lastWaveBonus;
     audio.waveClear();
@@ -170,7 +199,7 @@ function launch() {
   world.reset();
   particles.clear();
   screen = SCREEN_PLAY;
-  status.textContent = 'Playing Ember Drift. Catch embers, dodge spikes.';
+  status.textContent = 'Playing Ember Drift. Catch embers, shoot spikes, dodge the void.';
 }
 
 function restart() {
@@ -179,7 +208,7 @@ function restart() {
   world.reset();
   particles.clear();
   screen = SCREEN_PLAY;
-  status.textContent = 'Playing Ember Drift. Catch embers, dodge spikes.';
+  status.textContent = 'Playing Ember Drift. Catch embers, shoot spikes, dodge the void.';
 }
 
 function drawFrame() {

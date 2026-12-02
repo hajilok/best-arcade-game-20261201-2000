@@ -49,14 +49,52 @@ export const COMBO = {
   nearMissRadius: 30,
 };
 
+// Solar bolts: the second verb. SPACE / J / hold mouse fires twin bolts from
+// the wing tips, always up-screen. A shot spike pays BOLT.score;
+// armoured spikes (wave 4+) take three hits.
+export const BOLT = {
+  speed: 680,
+  radius: 6,
+  cooldown: 0.16,
+  life: 0.9,
+  score: 15,
+};
+
+// The Void Leviathan: every fifth wave is a boss wave. It patrols the top of
+// the field, spits radial bursts of mini-spikes, and pays BOSS.score when its
+// HP bar empties. Killing it ends the wave.
+export const BOSS = {
+  every: 5,
+  radiusX: 98,
+  radiusY: 63,
+  hpBase: 34,
+  hpPerWave: 5,
+  score: 750,
+  burstEvery: 2.4,
+  burstCount: 10,
+  burstSpeed: 135,
+};
+
+// Powerup drops from shot spikes (and two from a dead Leviathan): a shield
+// that eats one hit, and a magnet that pulls embers in for a few seconds.
+export const POWERUP = {
+  radius: 15,
+  fall: 85,
+  dropChance: 0.22,
+  magnetSec: 9,
+  magnetRadius: 190,
+  score: 25,
+};
+
 // Waves: how many embers a wave drops, how the field thickens, how fast it all falls.
 export function wavePlan(wave) {
   return {
     embers: 13 + wave * 5,
-    spikes: Math.min(4 + wave, 13),
+    spikes: Math.min(6 + wave, 16),
     comets: wave >= 3 ? Math.min(wave - 2, 6) : 0,
     fallScale: 1 + (wave - 1) * 0.08,
     spawnGap: Math.max(0.5 - wave * 0.03, 0.26),
+    boss: wave % BOSS.every === 0,
   };
 }
 
@@ -75,4 +113,7 @@ export const PALETTE = {
   hud: '#ffffff',
   hudDim: '#c6cdf2',
   danger: '#ff4d6d',
+  bolt: '#7ef0ff',
+  shield: '#35e0ff',
+  magnet: '#ffb347',
 };

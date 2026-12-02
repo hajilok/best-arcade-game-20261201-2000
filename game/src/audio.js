@@ -63,6 +63,24 @@ export function createAudio() {
       setTimeout(() => tone(freq, 0.3, 'triangle', 0.3), i * 130);
     });
   };
+  audio.shoot = function shoot() {
+    tone(1180, 0.09, 'square', 0.10, 520);
+  };
+  audio.explode = function explode() {
+    tone(320, 0.22, 'sawtooth', 0.32, 60);
+    tone(90, 0.25, 'sine', 0.4, 40);
+  };
+  audio.powerup = function powerup() {
+    [659, 880, 1319].forEach((freq, i) => {
+      setTimeout(() => tone(freq, 0.14, 'triangle', 0.3), i * 55);
+    });
+  };
+  audio.bossDown = function bossDown() {
+    [196, 262, 392, 587, 784].forEach((freq, i) => {
+      setTimeout(() => tone(freq, 0.3, 'triangle', 0.38), i * 90);
+    });
+    tone(65, 0.7, 'sine', 0.55, 32);
+  };
   audio.launch = function launch() {
     tone(220, 0.25, 'sawtooth', 0.25, 880);
   };

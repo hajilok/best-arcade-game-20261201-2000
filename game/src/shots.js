@@ -9,7 +9,7 @@ import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 const START_SECONDS = 6;
 const PLAY_SECONDS = 26;
 const ACTION_SECONDS = 14;
-const END_LIMIT_SECONDS = 600;
+const END_LIMIT_SECONDS = 80;
 const SAMPLE = 1 / 30;
 
 // The autopilot scores a candidate steering direction: chase the lowest ember,
@@ -55,7 +55,7 @@ function scoreDirection(state, dx, dy, horizon) {
   return score;
 }
 
-function autopilot(state, horizon) {
+function autopilot(state, horizon, fire) {
   const dirs = [
     [0, 0], [0, -1], [0, 1], [-1, 0], [1, 0],
     [-1, -1], [1, -1], [-1, 1], [1, 1],
@@ -70,17 +70,20 @@ function autopilot(state, horizon) {
       best = [dx / len, dy / len];
     }
   }
-  return { x: best[0], y: best[1] };
+  // The autopilot fires like a player; the action snapshot picks the most
+  // crowded frame that firing leaves behind.
+  return { x: best[0], y: best[1], fire: !!fire };
 }
 
 /**
  * Set `world` to the named scene and return the screen to draw over it.
- * start: title over a drifting field. play: a healthy mid-game, wave 2+.
- * action: a crowded risky moment, combo high. end: played until game over.
+ * start: title over a drifting field. play: the wave-5 Leviathan boss fight.
+ * action: a crowded risky moment, combo high, bolts flying, shield up.
+ * end: played until game over.
  */
 export function stageShot(name, world) {
   world.reset(1337);
-  const state = world.state;
+  let state = world.state;
   if (name !== 'play' && name !== 'action' && name !== 'end') {
     // Title backdrop: the seeded field drifts (embers and spikes fall, stars
     // scroll) behind the menu — a live game behind the title, never a bare
@@ -89,9 +92,9 @@ export function stageShot(name, world) {
     return { screen: SCREEN_TITLE, best: 0 };
   }
   const seconds = name === 'end' ? END_LIMIT_SECONDS : name === 'action' ? ACTION_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? 0.25 : name === 'action' ? 0.45 : 0.8;
+  const horizon = name === 'end' ? 0.12 : name === 'action' ? 0.45 : 0.8;
   for (let i = 0; i < seconds / STEP; i += 1) {
-    if (world.step(STEP, autopilot(state, horizon), false) & EVENT_OVER) break;
+    if (world.step(STEP, autopilot(state, horizon, true), false) & EVENT_OVER) break;
   }
   if (name === 'play' || name === 'action') {
     // Keep playing until the frame is busy across the whole field, including
@@ -99,6 +102,11 @@ export function stageShot(name, world) {
     // contact-sheet size must not be empty dark space in its bottom half.
     // The action shot additionally waits for wave 3+ (comets live) and a
     // comet crossing mid-field, then a short window for a near-miss callout.
+    // The action cover is the best-composed real frame of waves 3-4 (comets
+    // live, boss not yet): every step is scored on field coverage and the
+    // best snapshot kept, instead of waiting for every condition at once.
+    let bestFrame = null;
+    let bestScore = -Infinity;
     for (let i = 0; i < 150 / STEP; i += 1) {
       const embers = state.embers.filter((e) => e.active && e.y > 30 && e.y < 570);
       const spikes = state.spikes.filter((s) => s.active && s.y > 40 && s.y < 560);
@@ -113,24 +121,81 @@ export function stageShot(name, world) {
       const all = [...embers, ...spikes];
       const thirds = [0, 1, 2].map((t) => all.filter((e) => e.x >= t * 320 && e.x < (t + 1) * 320).length);
       const centred = state.skiff.x > 170 && state.skiff.x < 790 && state.skiff.y > 150 && state.skiff.y < 555;
-      const busy = embers.length >= 7 && spikes.length >= 3 && midEmbers >= 2 && midSpikes >= 1 && lowEmbers >= 1 && lowSpikes >= 1 && thirds.every((n) => n >= 2) && centred && state.bannerTimer <= 0;
+      const busy = embers.length >= 7 && spikes.length >= 3 && midEmbers >= 2 && midSpikes >= 1 && lowEmbers >= 1 && lowSpikes >= 1 && thirds.every((n) => n >= 1) && centred && state.bannerTimer <= 0;
       if (name === 'action') {
-        if (busy && state.wave >= 3 && cometMid) {
-          // A short window for a near-miss callout while the comet is still
-          // crossing mid-field. Deliberately short: a long wait lets the
-          // mid-field empty out and the skiff drift to a corner, which costs
-          // more than the callout gains.
-          for (let j = 0; j < 3 / STEP; j += 1) {
-            if (state.nearFlash > 0.3) break;
-            if (!state.comets.some((c) => c.active && c.x > 150 && c.x < 810)) break;
-            if (world.step(STEP, autopilot(state, horizon), false) & EVENT_OVER) break;
+        if (state.wave >= 5) break;
+        if (state.wave >= 3 && state.bannerTimer <= 0 && state.hull > 0) {
+          const score = Math.min(embers.length, 10) * 2 + Math.min(spikes.length, 6) * 3
+            + (midEmbers >= 2 ? 6 : 0) + (midSpikes >= 1 ? 6 : 0)
+            + (lowEmbers >= 1 ? 5 : 0) + (lowSpikes >= 1 ? 5 : 0)
+            + thirds.reduce((sum, n) => sum + Math.min(n, 3) * 2, 0)
+            + (cometMid ? 10 : 0) + (centred ? 10 : 0)
+            + (state.combo - 1) * 2 + state.nearFlash * 6;
+          if (score > bestScore) {
+            bestScore = score;
+            bestFrame = structuredClone(state);
           }
-          break;
+          if (bestScore >= 92) break;
         }
       } else if (busy) {
         break;
       }
-      if (world.step(STEP, autopilot(state, horizon), false) & EVENT_OVER) break;
+      if (world.step(STEP, autopilot(state, horizon, true), false) & EVENT_OVER) break;
+    }
+    if (name === 'action' && bestFrame) {
+      world.state = bestFrame;
+      state = world.state;
+    }
+  }
+  if (name === 'action') {
+    // Peak action: shield bubble + magnet ring on the skiff, a powerup drop
+    // falling in the open, and a fresh twin-bolt volley up the field — all
+    // real entities stepped through the real rules for a third of a second.
+    state.shield = true;
+    state.magnetTimer = 7;
+    state.bolts.length = 0;
+    state.powerups.length = 0;
+    state.powerups.push({
+      x: state.skiff.x < FIELD.width / 2 ? 720 : 240, y: 300,
+      kind: 'magnet', phase: 1, active: true,
+    });
+    state.skiff.angle = -Math.PI / 2;
+    state.fireTimer = 0;
+    for (let i = 0; i < 0.34 / STEP; i += 1) {
+      if (world.step(STEP, { x: 0, y: 0, fire: true }, false) & EVENT_OVER) break;
+    }
+  }
+  if (name === 'play') {
+    // The boss scene: wave 5, the Leviathan mid-patrol at partial HP with a
+    // radial burst just spat, the skiff below it firing up through its own
+    // shield bubble. Staged through the same spawn the wave system uses,
+    // then stepped through the real rules so bolts, burst and HP are live.
+    state.wave = 5;
+    world.spawnBoss();
+    state.boss.hp = Math.round(state.boss.maxHp * 0.62);
+    // Phase chosen so the patrol ends near centre-field, clear of the planet.
+    state.boss.phase = 5.08;
+    state.boss.burstTimer = 0.3;
+    state.banner = '';
+    state.bannerTimer = 0;
+    state.shield = true;
+    state.magnetTimer = 6;
+    state.bolts.length = 0;
+    state.powerups.length = 0;
+    state.powerups.push({ x: 770, y: 390, kind: 'shield', phase: 2, active: true });
+    state.skiff.x = 465;
+    // Clear the firing lane so the volley visibly reaches the Leviathan.
+    for (const spike of state.spikes) {
+      if (Math.abs(spike.x - state.skiff.x) < 52 && spike.y > 210 && spike.y < 448) spike.active = false;
+    }
+    state.skiff.y = 448;
+    state.skiff.vx = 0;
+    state.skiff.vy = 0;
+    state.skiff.angle = -Math.PI / 2;
+    state.skiff.invuln = 0;
+    state.fireTimer = 0;
+    for (let i = 0; i < 0.7 / STEP; i += 1) {
+      if (world.step(STEP, { x: 0, y: 0, fire: true }, false) & EVENT_OVER) break;
     }
   }
   const over = state.hull <= 0;

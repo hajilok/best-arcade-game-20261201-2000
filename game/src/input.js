@@ -1,7 +1,8 @@
 // Keyboard + mouse + touch input, normalised to one steering vector per frame.
 // Arrow keys / WASD steer; holding the mouse (or a finger) pulls the skiff toward it.
 // Space / click launches from the title screen and restarts after game over.
-// R restarts instantly at any time. P pauses.
+// In play, holding Space / J (or the mouse) fires solar bolts. R restarts
+// instantly at any time. P pauses.
 export function createInput(canvas) {
   const keys = new Set();
   const input = {
@@ -14,6 +15,7 @@ export function createInput(canvas) {
     restartPressed: false,
     pausePressed: false,
     usingPointer: false,
+    fireHeld: false,
   };
 
   const KEYMAP = {
@@ -29,7 +31,12 @@ export function createInput(canvas) {
     if (code === 'KeyP') input.pausePressed = true;
   }
 
+  const FIRE_CODES = ['Space', 'KeyJ', 'ShiftLeft', 'ShiftRight'];
   window.addEventListener('keydown', (event) => {
+    if (FIRE_CODES.includes(event.code)) {
+      keys.add('fire');
+      event.preventDefault();
+    }
     if (KEYMAP[event.code]) {
       keys.add(KEYMAP[event.code]);
       event.preventDefault();
@@ -41,6 +48,7 @@ export function createInput(canvas) {
   });
   window.addEventListener('keyup', (event) => {
     if (KEYMAP[event.code]) keys.delete(KEYMAP[event.code]);
+    if (FIRE_CODES.includes(event.code)) keys.delete('fire');
   });
   window.addEventListener('blur', () => keys.clear());
 
@@ -80,6 +88,7 @@ export function createInput(canvas) {
     }
     input.steerX = x;
     input.steerY = y;
+    input.fireHeld = keys.has('fire') || input.pointerDown;
   };
 
   // One-shot buttons: consumed by the game loop the frame they are read.

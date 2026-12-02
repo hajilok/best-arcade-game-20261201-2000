@@ -4,7 +4,7 @@
 // The backdrop is a place, not a void: a ringed planet, a cratered moon, the
 // solar limb burning along the bottom edge and asteroid silhouettes, so the
 // field reads full and original even shrunk to a contact-sheet thumbnail.
-import { FIELD, SKIFF, EMBER, SPIKE, COMET, PALETTE } from './config.js';
+import { FIELD, SKIFF, EMBER, SPIKE, COMET, BOSS, POWERUP, PALETTE } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -256,7 +256,7 @@ function drawEmber(ctx, ember, time, showRisk) {
   ctx.restore();
   // Risk labels stay below the HUD scrims (which end at y=100) so they never
   // print over the score, hull or wave boxes.
-  if (ember.risky && showRisk && ember.y > 116) {
+  if (ember.risky && showRisk && ember.y > 152) {
     ctx.fillStyle = '#ffd3dc';
     ctx.font = 'bold 14px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -266,7 +266,7 @@ function drawEmber(ctx, ember, time, showRisk) {
 
 function drawSpike(ctx, spike, time) {
   const pulse = 1 + 0.12 * Math.sin(time * 3 * spike.pulse + spike.phase);
-  const r = SPIKE.radius * 1.4 * pulse;
+  const r = (spike.r || SPIKE.radius) * 1.4 * pulse;
   const glow = ctx.createRadialGradient(spike.x, spike.y, 1, spike.x, spike.y, r * 2.4);
   glow.addColorStop(0, 'rgba(255, 77, 255, 0.5)');
   glow.addColorStop(1, 'rgba(177, 75, 255, 0)');
@@ -316,6 +316,170 @@ function drawSpike(ctx, spike, time) {
   ctx.arc(0, 0, r * 0.15, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  // Armoured spikes wear a steel ring: three bolt hits, readable at a glance.
+  if (spike.armoured) {
+    ctx.save();
+    ctx.translate(spike.x, spike.y);
+    ctx.rotate(-spike.rot);
+    ctx.strokeStyle = spike.hp > 1 ? '#e8ecff' : '#ff9a3c';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
+// A solar bolt: a white-hot core in a cyan streak, long enough to read as
+// fire at contact-sheet size.
+function drawBolt(ctx, bolt) {
+  const a = Math.atan2(bolt.vy, bolt.vx);
+  const tx = bolt.x - Math.cos(a) * 46;
+  const ty = bolt.y - Math.sin(a) * 46;
+  const grad = ctx.createLinearGradient(bolt.x, bolt.y, tx, ty);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+  grad.addColorStop(0.35, 'rgba(126, 240, 255, 0.9)');
+  grad.addColorStop(1, 'rgba(126, 240, 255, 0)');
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(bolt.x, bolt.y);
+  ctx.lineTo(tx, ty);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(bolt.x, bolt.y, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// A powerup drop: a labelled capsule — cyan S for shield, amber M for magnet.
+function drawPowerup(ctx, drop, time) {
+  const bob = 3 * Math.sin(drop.phase);
+  const shield = drop.kind === 'shield';
+  const colour = shield ? PALETTE.shield : PALETTE.magnet;
+  const glow = ctx.createRadialGradient(drop.x, drop.y + bob, 2, drop.x, drop.y + bob, 44);
+  glow.addColorStop(0, shield ? 'rgba(53, 224, 255, 0.55)' : 'rgba(255, 179, 71, 0.55)');
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(drop.x, drop.y + bob, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(drop.x, drop.y + bob);
+  ctx.fillStyle = 'rgba(6, 3, 18, 0.88)';
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 3;
+  roundRect(ctx, -17, -17, 34, 34, 9);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = colour;
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(shield ? 'S' : 'M', 0, 7);
+  ctx.restore();
+  ctx.fillStyle = colour;
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(shield ? 'SHIELD' : 'MAGNET', drop.x, drop.y + bob + 34);
+}
+
+// The Void Leviathan: a crowned serpent head with one huge eye, tentacles
+// trailing, flash-white when a bolt lands. Its HP bar lives in the HUD.
+function drawBoss(ctx, boss, time) {
+  const { x, y } = boss;
+  const sway = Math.sin(boss.phase * 2.1) * 0.06;
+  const glow = ctx.createRadialGradient(x, y, 10, x, y, 150);
+  glow.addColorStop(0, 'rgba(255, 23, 68, 0.35)');
+  glow.addColorStop(1, 'rgba(177, 75, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, 150, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(sway);
+  // Tentacles: four tapering curves trailing below the head.
+  for (const side of [-1, 1]) {
+    for (const off of [26, 56]) {
+      const wave = Math.sin(time * 3 + off) * 14;
+      ctx.strokeStyle = 'rgba(177, 75, 255, 0.85)';
+      ctx.lineWidth = off === 26 ? 13 : 9;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(side * off, 30);
+      ctx.quadraticCurveTo(side * (off + 26) + wave, 74, side * (off + 4) - wave, 112);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 179, 255, 0.7)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(side * off, 34);
+      ctx.quadraticCurveTo(side * (off + 24) + wave, 74, side * (off + 4) - wave, 108);
+      ctx.stroke();
+    }
+  }
+  // Crown spikes around the skull.
+  ctx.fillStyle = '#7b1fa2';
+  ctx.strokeStyle = '#ffb3ff';
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 9; i += 1) {
+    const a = Math.PI * (0.08 + (i / 8) * 0.84) + Math.PI;
+    const bx = Math.cos(a) * BOSS.radiusX * 0.92;
+    const by = Math.sin(a) * BOSS.radiusY * 0.95;
+    const tx2 = Math.cos(a) * (BOSS.radiusX + 26);
+    const ty2 = Math.sin(a) * (BOSS.radiusY + 30);
+    ctx.beginPath();
+    ctx.moveTo(bx - 9, by);
+    ctx.lineTo(tx2, ty2);
+    ctx.lineTo(bx + 9, by);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Skull: a dark void ellipse, magenta-rimmed, flash-lit on hit.
+  const skull = ctx.createRadialGradient(-24, -20, 8, 0, 0, BOSS.radiusX);
+  skull.addColorStop(0, boss.flash > 0.4 ? '#9575cd' : '#5e35b1');
+  skull.addColorStop(0.6, boss.flash > 0.4 ? '#673ab7' : '#311b92');
+  skull.addColorStop(1, '#1a0533');
+  ctx.fillStyle = skull;
+  ctx.strokeStyle = '#ff4dff';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, BOSS.radiusX, BOSS.radiusY, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // The one huge eye.
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(0, -12, 27, 21, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff1744';
+  ctx.beginPath();
+  ctx.arc(Math.sin(boss.phase * 0.9) * 7, -12, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1a0533';
+  ctx.beginPath();
+  ctx.arc(Math.sin(boss.phase * 0.9) * 7, -12, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  // A fanged maw under the eye.
+  ctx.fillStyle = '#12002b';
+  ctx.beginPath();
+  ctx.ellipse(0, 26, 44, 15, 0, 0, Math.PI);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 7; i += 1) {
+    const fx = -36 + i * 12;
+    ctx.beginPath();
+    ctx.moveTo(fx, 26);
+    ctx.lineTo(fx + 5, 26 + (i % 2 ? 11 : 15));
+    ctx.lineTo(fx + 10, 26);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawComet(ctx, comet) {
@@ -362,9 +526,33 @@ function drawComet(ctx, comet) {
   ctx.restore();
 }
 
-function drawSkiff(ctx, skiff, time) {
+function drawSkiff(ctx, skiff, time, state) {
   const blink = skiff.invuln > 0 && Math.floor(time * 12) % 2 === 0;
   if (blink) return;
+  // Active powerups draw on the skiff itself: a cyan shield bubble, and the
+  // magnet's pull radius as a faint amber ring.
+  if (state && state.magnetTimer > 0) {
+    ctx.strokeStyle = 'rgba(255, 179, 71, 0.20)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath();
+    ctx.arc(skiff.x, skiff.y, POWERUP.magnetRadius * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (state && state.shield) {
+    const pulse = 1 + 0.05 * Math.sin(time * 6);
+    ctx.strokeStyle = 'rgba(53, 224, 255, 0.95)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(skiff.x, skiff.y, 40 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(53, 224, 255, 0.35)';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(skiff.x, skiff.y, 40 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   // A warm halo so the dart stays findable at thumbnail size.
   const halo = ctx.createRadialGradient(skiff.x, skiff.y, 2, skiff.x, skiff.y, 58);
   halo.addColorStop(0, 'rgba(255, 233, 168, 0.45)');
@@ -512,6 +700,48 @@ function drawHud(ctx, state) {
   ctx.textAlign = 'center';
   ctx.fillText(`COMBO x${state.combo.toFixed(2).replace(/0$/, '')}`, FIELD.width / 2, 98);
 
+  // Boss HP bar under the score: name, fill, numbers — the climax readout.
+  if (state.boss && state.boss.active) {
+    const bw = 460;
+    const bx = FIELD.width / 2 - bw / 2;
+    ctx.fillStyle = 'rgba(6, 3, 18, 0.82)';
+    ctx.strokeStyle = '#ff4d6d';
+    ctx.lineWidth = 2;
+    roundRect(ctx, bx, 110, bw, 34, 9);
+    ctx.fill();
+    ctx.stroke();
+    const frac = Math.max(0, state.boss.hp / state.boss.maxHp);
+    ctx.fillStyle = frac > 0.35 ? '#ff1744' : '#ff9100';
+    if (frac > 0) {
+      roundRect(ctx, bx + 4, 126, (bw - 8) * frac, 13, 6);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffd3dc';
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`VOID LEVIATHAN  ${state.boss.hp}/${state.boss.maxHp}`, FIELD.width / 2, 123);
+  }
+
+  // Active powerup chips under the hull box, labelled, never truncated.
+  let chipY = 84;
+  for (const [on, label, colour] of [
+    [state.shield, 'SHIELD READY', PALETTE.shield],
+    [state.magnetTimer > 0, `MAGNET ${Math.ceil(state.magnetTimer)}s`, PALETTE.magnet],
+  ]) {
+    if (!on) continue;
+    ctx.fillStyle = 'rgba(6, 3, 18, 0.82)';
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 2;
+    roundRect(ctx, 10, chipY, 138, 30, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = colour;
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(label, 22, chipY + 20);
+    chipY += 38;
+  }
+
   // Bottom strip: depth and the risk rules, over the solar limb.
   ctx.fillStyle = 'rgba(6, 3, 18, 0.78)';
   ctx.fillRect(0, FIELD.height - 38, FIELD.width, 38);
@@ -520,13 +750,13 @@ function drawHud(ctx, state) {
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffe9a8';
-  ctx.fillText(`◆ EMBERS ${state.embersCaught}`, 18, FIELD.height - 13);
+  ctx.fillText(`◆ EMBERS ${state.embersCaught}  ·  SPIKES ${state.spikesShot}`, 18, FIELD.height - 13);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd3dc';
-  ctx.fillText('RISKY SHARD x2.5   ·   NEAR MISS +25', FIELD.width / 2, FIELD.height - 13);
+  ctx.fillText('SPACE FIRE  ·  RISKY x2.5  ·  NEAR MISS +25', FIELD.width / 2, FIELD.height - 13);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#7ef0ff';
-  ctx.fillText(state.wave >= 3 ? 'COMETS INBOUND' : 'COMETS AT WAVE 3', FIELD.width - 18, FIELD.height - 13);
+  ctx.fillText(state.boss ? 'SHOOT THE LEVIATHAN!' : state.wave >= 3 ? 'COMETS INBOUND' : 'COMETS AT WAVE 3', FIELD.width - 18, FIELD.height - 13);
 
   // Wave banner, centre screen, fading.
   if (state.bannerTimer > 0) {
@@ -537,7 +767,7 @@ function drawHud(ctx, state) {
     ctx.fillText(state.banner, FIELD.width / 2, FIELD.height / 2 - 40);
     ctx.font = 'bold 17px system-ui, sans-serif';
     ctx.fillStyle = '#ffe9a8';
-    ctx.fillText('catch the embers — dodge the void', FIELD.width / 2, FIELD.height / 2 - 8);
+    ctx.fillText(state.boss ? 'shoot it down — dodge the bursts' : 'catch the embers — shoot the spikes', FIELD.width / 2, FIELD.height / 2 - 8);
     ctx.globalAlpha = 1;
   }
 }
@@ -547,8 +777,8 @@ function drawLegend(ctx, time) {
   const chips = [
     { label: 'CATCH +10', draw: (x, y) => drawEmber(ctx, { x, y, phase: 1, risky: false }, time, false) },
     { label: 'RISKY x2.5', draw: (x, y) => drawEmber(ctx, { x, y, phase: 2, risky: true }, time, false) },
-    { label: 'DODGE', draw: (x, y) => drawSpike(ctx, { x, y, phase: 0, pulse: 1, rot: 0.4 }, time) },
-    { label: 'DODGE', draw: (x, y) => drawComet(ctx, { x: x + 16, y, vx: 300 }) },
+    { label: 'FIRE: SPACE', draw: (x, y) => { drawBolt(ctx, { x: x - 9, y: y - 16, vx: 0, vy: -300 }); drawBolt(ctx, { x: x + 9, y: y - 16, vx: 0, vy: -300 }); } },
+    { label: 'DODGE', draw: (x, y) => drawSpike(ctx, { x, y, phase: 0, pulse: 1, rot: 0.4, r: SPIKE.radius }, time) },
   ];
   chips.forEach((chip, i) => {
     const x = FIELD.width / 2 - 330 + i * 172;
@@ -585,15 +815,15 @@ function drawTitle(ctx, state, best) {
   ctx.fillText('DRIFT', FIELD.width / 2, 250);
   ctx.fillStyle = '#e6eaff';
   ctx.font = 'bold 19px system-ui, sans-serif';
-  ctx.fillText('Catch the ember shards. Dodge the void spikes.', FIELD.width / 2, 292);
-  ctx.fillText('Shards near a spike pay x2.5 — fly close, score big.', FIELD.width / 2, 320);
+  ctx.fillText('Catch the ember shards. Shoot the void spikes.', FIELD.width / 2, 292);
+  ctx.fillText('Risky shards pay x2.5 — and a Leviathan hunts every 5 waves.', FIELD.width / 2, 320);
   ctx.fillStyle = PALETTE.hud;
   ctx.font = 'bold 22px system-ui, sans-serif';
   const blink = Math.floor(state.time * 2) % 2 === 0;
   if (blink) ctx.fillText('CLICK OR PRESS SPACE TO LAUNCH', FIELD.width / 2, 368);
   ctx.fillStyle = '#c6cdf2';
   ctx.font = 'bold 16px system-ui, sans-serif';
-  ctx.fillText('WASD / arrows to steer — or hold the mouse · R restarts · P pauses', FIELD.width / 2, 404);
+  ctx.fillText('WASD steer · SPACE fire · hold mouse to do both · R restarts', FIELD.width / 2, 404);
   drawLegend(ctx, state.time);
   if (best > 0) {
     ctx.fillStyle = PALETTE.ember;
@@ -635,7 +865,7 @@ function drawGameOver(ctx, state, best) {
   const stats = [
     ['WAVE', String(state.wave)],
     ['EMBERS', String(state.embersCaught)],
-    ['BEST', String(Math.max(best, state.score))],
+    ['SPIKES SHOT', String(state.spikesShot)],
   ];
   stats.forEach(([label, value], i) => {
     const x = FIELD.width / 2 - 228 + i * 156;
@@ -695,9 +925,12 @@ export function render(ctx, state, screen, particles, best) {
   }
   for (const spike of state.spikes) if (spike.active) drawSpike(ctx, spike, time);
   for (const comet of state.comets) if (comet.active) drawComet(ctx, comet);
+  if (state.boss && state.boss.active) drawBoss(ctx, state.boss, time);
+  for (const drop of state.powerups) if (drop.active) drawPowerup(ctx, drop, time);
+  for (const bolt of state.bolts) if (bolt.active) drawBolt(ctx, bolt);
   if (dimmed) ctx.globalAlpha = 1;
   if (screen === SCREEN_PLAY || screen === SCREEN_PAUSE || screen === SCREEN_OVER) {
-    drawSkiff(ctx, state.skiff, time);
+    drawSkiff(ctx, state.skiff, time, state);
   }
   // Particles and floating text sit above the world, below the HUD.
   for (const p of particles.list) {
